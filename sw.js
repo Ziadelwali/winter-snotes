@@ -1,17 +1,37 @@
 /* Offline shell cache. Holds only encrypted files and public code. Rebuilt on every publish.
    Other pages share this github.io origin (and its caches), so this page's caches
    carry a pp- prefix and only those are ever cleaned up. */
-const VERSION = 'v-6de7e9c083';
+const VERSION = 'v-38a9652b33';
 const CACHE = 'pp-' + VERSION;
 const SHELL = ['./', './index.html', './unlock.js', './sync.js', './fbconfig.js', './manifest.webmanifest', './icon-192.png', './icon-180.png', './icon-512.png', './icon-maskable-512.png',
   './fonts/dm-sans.woff2', './fonts/dm-mono-400.woff2', './fonts/dm-mono-500.woff2'];
+/* Without these the page cannot open offline. If any fails (bad signal), the install fails, so the
+   old worker and its cache stay in charge. Icons and fonts are optional. */
+const CORE = ['./index.html', './unlock.js', './sync.js', './fbconfig.js', './manifest.webmanifest'];
+const PAGE = './index.html';   // the same file as './': downloaded once, stored under both
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];   // older versions loaded fonts from Google
+
+// cache: 'reload' skips the HTTP cache, so a new version never precaches old files
+function download(u) {
+  return fetch(new Request(u, { cache: 'reload' })).then(function (res) {
+    if (!res || !res.ok) throw new TypeError('precache ' + u + ': ' + (res ? res.status : 'no response'));
+    return res;
+  });
+}
 
 self.addEventListener('install', function (e) {
   e.waitUntil((async function () {
     const c = await caches.open(CACHE);
-    // cache: 'reload' skips the HTTP cache, so a new version never precaches old files
-    await Promise.all(SHELL.map(function (u) { return c.add(new Request(u, { cache: 'reload' })).catch(function () {}); }));
+    const core = await Promise.allSettled(CORE.map(async function (u) {
+      const res = await download(u);
+      if (u === PAGE) await c.put('./', res.clone());
+      await c.put(u, res);
+    }));
+    const failed = core.filter(function (r) { return r.status === 'rejected'; });
+    if (failed.length) { await caches.delete(CACHE); throw failed[0].reason; }
+    await Promise.all(SHELL.filter(function (u) { return u !== './' && CORE.indexOf(u) < 0; }).map(function (u) {
+      return download(u).then(function (res) { return c.put(u, res); }).catch(function () {});
+    }));
     await self.skipWaiting();
   })());
 });

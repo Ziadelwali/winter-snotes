@@ -145,8 +145,21 @@
   }
 
   /* ---------- merge ---------- */
-  /* One side changed: take it. Both changed: plain objects are merged key by key, otherwise this
-     device wins. Deleted vs unchanged: deleted. Deleted vs changed: the changed value stays. */
+  /* One side changed: take it. Both changed: plain objects are merged key by key, text under
+     /notes/ keeps both (see bothTexts), otherwise this device wins. Deleted vs unchanged: deleted.
+     Deleted vs changed: the changed value stays. */
+  var NOTE_DIVIDER = '\n— from the other phone —\n';
+  /* Both phones edited the same note: keep this device's text, a divider, then the other's. If one
+     already contains the other, the longer one is kept, so repeated syncs never pile up copies.
+     seen- keys are flags ("1" or ""), not text, and keep the this-device-wins rule. */
+  function bothTexts(local, remote, path) {
+    if (typeof local !== 'string' || typeof remote !== 'string') return null;
+    var m = /^\/notes\/([^\/]+)$/.exec(path || '');
+    if (!m || m[1].indexOf('seen-') === 0) return null;
+    if (local.indexOf(remote) >= 0) return local;
+    if (remote.indexOf(local) >= 0) return remote;
+    return local + NOTE_DIVIDER + remote;
+  }
   function merge3(base, local, remote, log, path) {
     path = path || '';
     if (same(local, remote)) return clone(local);
@@ -159,6 +172,8 @@
       return out;
     }
     if (local === undefined) { if (log) log('kept ' + path + ' (changed elsewhere)'); return clone(remote); }
+    var both = bothTexts(local, remote, path);
+    if (both !== null) { if (log) log('both changed ' + path + ': kept both texts'); return both; }
     if (remote !== undefined && log) log('both changed ' + path + ': this device wins');
     return clone(local);
   }
