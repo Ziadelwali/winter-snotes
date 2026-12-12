@@ -174,7 +174,11 @@
     if (local === undefined) { if (log) log('kept ' + path + ' (changed elsewhere)'); return clone(remote); }
     var both = bothTexts(local, remote, path);
     if (both !== null) { if (log) log('both changed ' + path + ': kept both texts'); return both; }
-    if (remote !== undefined && log) log('both changed ' + path + ': this device wins');
+    if (remote !== undefined && log) {
+      log('both changed ' + path + ': this device wins');
+      // a typed spend total is one figure: the user is told which one was dropped
+      if (log.conflict && /^\/spend\/[^\/]+_dkk$/.test(path)) log.conflict(path, local, remote);
+    }
     return clone(local);
   }
   /* Before merging, refuse what looks like breakage rather than intent:
@@ -206,6 +210,7 @@
      o.transport(cfg) -> {get(id,{mask}), write(id, fields, pre)}; responses {status, doc, conflict}
      o.store: sync get/set/del (the app keeps it inside its encrypted local copy)
      o.getLocal() / o.setLocal(state)   o.status(text, live)   o.log(text)   o.notice(text)
+     o.conflict(path, kept, dropped) - both phones typed the same spend total
      o.fromV1(data) -> data in today's shape   o.every(ms, fn)   o.sleep(ms)   o.dev
      keys: {docId, dataKey, cfg, v1Id?, prev?: {docId, dataKey}} */
   function createSync(o) {
@@ -213,6 +218,7 @@
     var sleep = o.sleep || function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
     var fromV1 = o.fromV1 || function (d) { return d; };
     function log(t) { if (o.log) o.log(t); }
+    log.conflict = o.conflict;
     function status(t, live) { if (o.status) o.status(t, live); }
     function enqueue(fn) {
       var p = S.q.then(function () { if (!S.stopped) return fn(); });
@@ -250,7 +256,7 @@
     /* take the merged copy in, keeping edits made on this device while the network was busy */
     function adopt(snap, merged) {
       var cur = shape(o.getLocal());
-      if (!same(cur, snap)) { o.setLocal(merge3(snap, cur, merged)); kick(); }
+      if (!same(cur, snap)) { o.setLocal(merge3(snap, cur, merged, log)); kick(); }
       else if (!same(cur, merged)) o.setLocal(clone(merged));
     }
 

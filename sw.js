@@ -1,7 +1,7 @@
 /* Offline shell cache. Holds only encrypted files and public code. Rebuilt on every publish.
    Other pages share this github.io origin (and its caches), so this page's caches
    carry a pp- prefix and only those are ever cleaned up. */
-const VERSION = 'v-ffd5db27be';
+const VERSION = 'v-8f1b4787a5';
 const CACHE = 'pp-' + VERSION;
 const SHELL = ['./', './index.html', './unlock.js', './sync.js', './fbconfig.js', './manifest.webmanifest', './icon-192.png', './icon-180.png', './icon-512.png', './icon-maskable-512.png',
   './fonts/dm-sans.woff2', './fonts/dm-mono-400.woff2', './fonts/dm-mono-500.woff2'];
@@ -65,6 +65,8 @@ self.addEventListener('fetch', function (e) {
   const url = new URL(req.url);
   const same = url.origin === self.location.origin;
   if (!(same && url.href.startsWith(self.registration.scope))) return;
+  // "?fresh=" asks for the live copy: the query-blind cache match below would hand back the old one
+  if (url.searchParams.has('fresh')) return;
 
   // keeps the worker alive until the background refresh has been stored
   let settle; e.waitUntil(new Promise(function (r) { settle = r; }));
